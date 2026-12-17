@@ -13,6 +13,8 @@ reads one or more files and prints the YAML front-matter block
 delimiters at the start of the file. When a directory is given it is
 searched recursively for files whose first line is
 .BR \-\-\- .
+Both LF and CRLF line endings are supported; extracted front-matter
+retains its original line endings.
 .SH OPTIONS
 .TP
 .B \-h, \-\-help

@@ -70,16 +70,17 @@ init-colors() {
 print-frontmatter() {
     [[ -r "$1" ]] || return 2
     awk -v titles="$TITLES" '
-NR == 1 { if ($0 != "---") exit 3; state = 1; next }
-state == 1 && /^---$/ { state = 2; next }
-state == 1 { lines[++count] = $0; if (/^title:[ \t]/) has_title = 1; next }
-state == 2 && /^#/ && heading == "" { heading = $0; gsub(/^#+[ \t]+/, "", heading) }
+{ line = $0; sub(/\r$/, "", line) }
+NR == 1 { if (line != "---") exit 3; ending = ($0 ~ /\r$/ ? "\r" : ""); state = 1; next }
+state == 1 && line == "---" { state = 2; next }
+state == 1 { lines[++count] = $0; if (line ~ /^title:[ \t]/) has_title = 1; next }
+state == 2 && line ~ /^#/ && heading == "" { heading = line; gsub(/^#+[ \t]+/, "", heading) }
 END {
     if (NR == 0) exit 3
     if (state == 0) exit 3
     if (state == 1) exit 2
     for (i = 1; i <= count; i++) print lines[i]
-    if (!has_title && titles == "true" && heading) print "title: " heading
+    if (!has_title && titles == "true" && heading) print "title: " heading ending
 }' "$1"
 }
 
@@ -179,6 +180,7 @@ check-inputs() {
 print-summary() {
     local SEP=$'\034'
     awk -v sep="$SEP" '
+{ sub(/\r$/, "") }
 /^==> / {
     if (file != "") store()
     nfiles++; file = substr($0, 5, length($0) - 8); files[nfiles] = file; delete vals; next

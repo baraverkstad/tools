@@ -150,6 +150,20 @@ OUTPUT=$("$FRONTMATTER" --summary "$TEST_DIR/pipe | name.md")
 [[ "$OUTPUT" == *"$TEST_DIR/pipe | name.md"* && "$OUTPUT" == *"Alpha | Beta"* && "$OUTPUT" == *"ready"* ]] || fail "Summary must preserve literal pipes: $OUTPUT"
 pass "Summary preserves literal pipes"
 
+# CRLF delimiters work in extraction, summary and check modes.
+printf '%s\r\n' '---' 'title: CRLF' 'status: ready' '---' '# Heading' >"$TEST_DIR/crlf.md"
+printf '%s\r\n' 'title: CRLF' 'status: ready' >"$TEST_DIR/crlf-expected"
+"$FRONTMATTER" "$TEST_DIR/crlf.md" >"$TEST_DIR/out" || fail "CRLF extraction status"
+cmp -s "$TEST_DIR/crlf-expected" "$TEST_DIR/out" || fail "CRLF extraction must preserve line endings"
+OUTPUT=$("$FRONTMATTER" --summary "$TEST_DIR/crlf.md")
+[[ "$OUTPUT" == *CRLF* && "$OUTPUT" == *ready* && "$OUTPUT" != *$'\r'* ]] || fail "CRLF summary"
+"$FRONTMATTER" --check "$TEST_DIR/crlf.md" || fail "CRLF check"
+printf '%s\r\n' '---' 'status: ready' '---' '# CRLF heading' >"$TEST_DIR/crlf-title.md"
+printf '%s\r\n' 'status: ready' 'title: CRLF heading' >"$TEST_DIR/crlf-expected"
+"$FRONTMATTER" --titles "$TEST_DIR/crlf-title.md" >"$TEST_DIR/out" || fail "CRLF title status"
+cmp -s "$TEST_DIR/crlf-expected" "$TEST_DIR/out" || fail "CRLF title inference"
+pass "CRLF delimiters and output"
+
 # Check mode has no stdout and distinguishes missing blocks from errors.
 check-status() {
     local EXPECTED_STATUS=$1 STATUS=0
