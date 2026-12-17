@@ -7,6 +7,7 @@
 # Arguments:
 #   -h, --help     - Show usage information
 #   --check        - Check for complete front-matter without printing it
+#   --strip        - Print documents without front-matter
 #   --summary      - Compact table output (best for directories)
 #   --titles       - Extract title from first heading if missing
 #   <file|dir>...  - The files or directories to process
@@ -21,6 +22,7 @@ set -o pipefail
 PROGRAM=$0
 SUMMARY=false
 CHECK=false
+STRIP=false
 TITLES=false
 
 # Color variables (updated by auto-detect later)
@@ -69,19 +71,20 @@ init-colors() {
 # Return 3 for missing front matter and 2 for an incomplete block.
 print-frontmatter() {
     [[ -r "$1" ]] || return 2
-    awk -v titles="$TITLES" '
+    awk -v titles="$TITLES" -v strip="${2:-false}" '
 { line = $0; sub(/\r$/, "", line) }
 NR == 1 { if (line != "---") exit 3; ending = ($0 ~ /\r$/ ? "\r" : ""); state = 1; next }
-state == 1 && line == "---" { state = 2; next }
+state == 1 && line == "---" { state = 2; if (strip == "true") { print NR + 1; exit }; next }
 state == 1 { lines[++count] = $0; if (line ~ /^title:[ \t]/) has_title = 1; next }
 state == 2 && line ~ /^#/ && heading == "" { heading = line; gsub(/^#+[ \t]+/, "", heading) }
 END {
     if (NR == 0) exit 3
     if (state == 0) exit 3
     if (state == 1) exit 2
+    if (strip == "true") exit
     for (i = 1; i <= count; i++) print lines[i]
     if (!has_title && titles == "true" && heading) print "title: " heading ending
-}' "$1"
+}' < "$1"
 }
 
 # Print a file only after its complete block has been verified.
@@ -176,6 +179,50 @@ check-inputs() {
     return "$RESULT"
 }
 
+# Locate the closing delimiter before printing any part of the document.
+strip-file() {
+    local BODY_LINE
+    [[ -r "$1" ]] || { warn "cannot read: $1"; return 2; }
+    if BODY_LINE=$(print-frontmatter "$1" true); then
+        if [[ ${2:-false} == true ]]; then printf '==> %s <==\n' "$1"; fi
+        tail -n "+$BODY_LINE" "$1" || return 2
+        if [[ ${2:-false} == true ]]; then printf '\n'; fi
+    elif [[ $? -eq 3 ]]; then
+        [[ ${3:-false} == true ]] && return 0
+        if [[ ${2:-false} == true ]]; then printf '==> %s <==\n' "$1"; fi
+        cat "$1" || return 2
+        if [[ ${2:-false} == true ]]; then printf '\n'; fi
+    else
+        warn "cannot read front-matter: $1"
+        return 2
+    fi
+}
+
+strip-inputs() {
+    local ARG F RESULT=0
+    for ARG in "$@"; do
+        if [[ -d "$ARG" ]]; then
+            find -H "$ARG" -type f -print0 | (
+                RESULT=0
+                while IFS= read -r -d '' F; do
+                    strip-file "$F" true true || RESULT=2
+                done
+                exit "$RESULT"
+            ) || RESULT=2
+        elif [[ -f "$ARG" ]]; then
+            if [[ $# -gt 1 ]]; then
+                strip-file "$ARG" true || RESULT=2
+            else
+                strip-file "$ARG" || RESULT=2
+            fi
+        else
+            warn "not a file or directory: $ARG"
+            RESULT=2
+        fi
+    done
+    return "$RESULT"
+}
+
 # Reshape marked output into an aligned table
 print-summary() {
     local SEP=$'\034'
@@ -215,6 +262,7 @@ while [[ ${1:-} == -* ]]; do
     case "$1" in
         -h|--help) usage ;;
         --check) CHECK=true ;;
+        --strip) STRIP=true ;;
         --summary) SUMMARY=true ;;
         --titles) TITLES=true ;;
         *) die "unknown option: $1" ;;
@@ -226,6 +274,12 @@ done
 init-colors
 if [[ $# -eq 0 ]] ; then
     usage
+elif $STRIP; then
+    if $CHECK || $SUMMARY || $TITLES; then
+        warn "--strip cannot be combined with --check, --summary or --titles"
+        exit 2
+    fi
+    strip-inputs "$@"
 elif $CHECK; then
     if $SUMMARY || $TITLES; then
         warn "--check cannot be combined with --summary or --titles"

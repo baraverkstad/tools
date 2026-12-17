@@ -20,6 +20,16 @@ retains its original line endings.
 .B \-h, \-\-help
 Show usage information and exit.
 .TP
+.B \-\-strip
+Print each document without its front-matter, preserving its body. Explicit
+files without front-matter are printed unchanged. Directory searches include
+only files with complete front-matter. Multiple files and directory results
+are identified by file markers. Cannot be combined with
+.BR \-\-check ,
+.B \-\-summary
+or
+.BR \-\-titles .
+.TP
 .B \-\-check
 Check that every input file has a complete front-matter block without
 printing it. Directories are searched recursively; an empty directory succeeds.
@@ -42,7 +52,7 @@ field from the first
 heading when none is present in the front-matter.
 .TP
 .I file
-Print the front-matter block from the given file. A file without
+By default, print the front-matter block from the given file. A file without
 front-matter produces no output.
 .TP
 .I directory

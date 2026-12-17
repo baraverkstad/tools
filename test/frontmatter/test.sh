@@ -164,6 +164,40 @@ printf '%s\r\n' 'status: ready' 'title: CRLF heading' >"$TEST_DIR/crlf-expected"
 cmp -s "$TEST_DIR/crlf-expected" "$TEST_DIR/out" || fail "CRLF title inference"
 pass "CRLF delimiters and output"
 
+# Strip preserves the exact body, including CRLF and missing final newline.
+printf '%s\r\n' '---' 'title: test' '---' '' >"$TEST_DIR/strip.md"
+printf 'Body\r\nLast line' >>"$TEST_DIR/strip.md"
+printf '\r\nBody\r\nLast line' >"$TEST_DIR/strip-expected"
+"$FRONTMATTER" --strip "$TEST_DIR/strip.md" >"$TEST_DIR/out" || fail "Strip status"
+cmp -s "$TEST_DIR/strip-expected" "$TEST_DIR/out" || fail "Strip must preserve exact body"
+"$FRONTMATTER" --strip "$FIXTURES/../regression/internal-rules.md" >"$TEST_DIR/out" || fail "Strip missing status"
+cmp -s "$FIXTURES/../regression/internal-rules.md" "$TEST_DIR/out" || fail "Strip must pass through missing front-matter"
+printf '%s\n' '---' '---' >"$TEST_DIR/strip-empty.md"
+"$FRONTMATTER" --strip "$TEST_DIR/strip-empty.md" >"$TEST_DIR/out" || fail "Strip empty block"
+[[ ! -s "$TEST_DIR/out" ]] || fail "Strip empty body"
+STATUS=0
+"$FRONTMATTER" --strip "$TEST_DIR/broken.md" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+[[ $STATUS == 2 && ! -s "$TEST_DIR/out" && -s "$TEST_DIR/err" ]] || fail "Strip malformed block"
+STATUS=0
+"$FRONTMATTER" --strip --check "$TEST_DIR/strip.md" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+[[ $STATUS == 2 && ! -s "$TEST_DIR/out" ]] || fail "Strip conflicting options"
+mkdir "$TEST_DIR/strip-dir"
+cp "$TEST_DIR/strip.md" "$TEST_DIR/strip-dir/good.md"
+cp "$TEST_DIR/broken.md" "$TEST_DIR/strip-dir/broken.md"
+cp "$FIXTURES/no-fm.md" "$TEST_DIR/strip-dir/missing.md"
+STATUS=0
+"$FRONTMATTER" --strip "$TEST_DIR/strip-dir" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+OUTPUT=$(cat "$TEST_DIR/out")
+[[ $STATUS == 2 && "$OUTPUT" == *'good.md'* && "$OUTPUT" != *'broken.md'* && "$OUTPUT" != *'missing.md'* ]] || fail "Strip directory filtering and errors"
+STATUS=0
+"$FRONTMATTER" --strip "$TEST_DIR/broken.md" "$TEST_DIR/strip.md" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+OUTPUT=$(cat "$TEST_DIR/out")
+[[ $STATUS == 2 && "$OUTPUT" == *'strip.md'* && "$OUTPUT" != *'broken.md'* ]] || fail "Strip mixed files"
+cp "$TEST_DIR/strip.md" "$TEST_DIR/topic=example.md"
+(cd "$TEST_DIR" && "$FRONTMATTER" --strip topic=example.md </dev/null >out) || fail "Strip filename with equals sign"
+cmp -s "$TEST_DIR/strip-expected" "$TEST_DIR/out" || fail "Strip filename with equals sign output"
+pass "Strip preserves document bytes"
+
 # Check mode has no stdout and distinguishes missing blocks from errors.
 check-status() {
     local EXPECTED_STATUS=$1 STATUS=0
