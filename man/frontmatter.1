@@ -40,7 +40,15 @@ or
 .TP
 .B \-\-summary
 Format output as an aligned table. Columns are determined
-dynamically from the fields present. Combine with
+dynamically from the fields present. Missing fields are shown as
+.BR \- .
+Empty YAML values are shown as
+.BR null .
+Block lists and mappings are shown as
+.BR … .
+Multiline text shows its first nonempty line, followed by
+.B …
+when there are more nonempty lines. One-line values are shown as written. Combine with
 .B \-\-titles
 to include the inferred title column.
 .TP

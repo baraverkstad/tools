@@ -230,15 +230,35 @@ print-summary() {
 { sub(/\r$/, "") }
 /^==> / {
     if (file != "") store()
-    nfiles++; file = substr($0, 5, length($0) - 8); files[nfiles] = file; delete vals; next
+    nfiles++; file = substr($0, 5, length($0) - 8); files[nfiles] = file
+    delete vals; pending = ""; block = ""; next
+}
+block != "" && /^[ \t]/ {
+    content = $0
+    sub(/^[ \t]+/, "", content); sub(/[ \t]+$/, "", content)
+    if (content != "") {
+        block_lines++
+        if (block_lines == 1) vals[block] = content
+        else if (block_lines == 2) vals[block] = vals[block] "…"
+    }
+    next
+}
+/^[ \t]*($|#)/ { next }
+/^[ \t]/ || /^-([ \t]|$)/ {
+    if (pending != "") vals[pending] = "…"
+    next
 }
 {
-    idx = index($0, ": ")
-    if (idx && !/^[ \t]/) {
+    pending = ""; block = ""
+    idx = index($0, ":")
+    if (idx && (idx == length($0) || substr($0, idx + 1, 1) ~ /[ \t]/)) {
         key = substr($0, 1, idx - 1)
-        val = substr($0, idx + 2)
+        val = substr($0, idx + 1)
+        sub(/^[ \t]+/, "", val)
         if (!seen[key]) { seen[key] = 1; cols[++ncols] = key }
-        vals[key] = val
+        if (val == "" || val ~ /^#/) { vals[key] = "null"; pending = key }
+        else if (val ~ /^[>|][+0-9-]*([ \t]+(#.*)?)?$/) { vals[key] = "…"; block = key; block_lines = 0 }
+        else vals[key] = val
     }
 }
 END {
@@ -247,13 +267,13 @@ END {
     printf "file"; for (i = 1; i <= ncols; i++) printf "%s%s", sep, cols[i]; printf "\n"
     for (f = 1; f <= nfiles; f++) {
         printf "%s", files[f]
-        for (i = 1; i <= ncols; i++) printf "%s%s", sep, data[f, cols[i]] ? data[f, cols[i]] : "-"
+        for (i = 1; i <= ncols; i++) printf "%s%s", sep, ((f, cols[i]) in data) ? data[f, cols[i]] : "-"
         printf "\n"
     }
 }
 function store() {
     for (i = 1; i <= ncols; i++)
-        data[nfiles, cols[i]] = vals[cols[i]] ? vals[cols[i]] : "-"
+        if (cols[i] in vals) data[nfiles, cols[i]] = vals[cols[i]]
 }' | column -t -s "$SEP"
 }
 

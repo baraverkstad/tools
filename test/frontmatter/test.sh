@@ -150,6 +150,48 @@ OUTPUT=$("$FRONTMATTER" --summary "$TEST_DIR/pipe | name.md")
 [[ "$OUTPUT" == *"$TEST_DIR/pipe | name.md"* && "$OUTPUT" == *"Alpha | Beta"* && "$OUTPUT" == *"ready"* ]] || fail "Summary must preserve literal pipes: $OUTPUT"
 pass "Summary preserves literal pipes"
 
+# Complex values have an explicit marker; missing and empty fields differ.
+cat >"$TEST_DIR/complex.md" <<'EOF'
+---
+title: "|"
+tags:
+  # comment
+  - alpha
+config:
+  nested: true
+description: >-
+  some text
+  another line
+literal: |
+  single line
+empty:
+zero: 0
+flag: false
+hint: "[one|two]"
+---
+EOF
+printf '%s\n' '---' 'description: >-   ' '  preview text' '  more text' '---' >"$TEST_DIR/trailing.md"
+TRAILING=$("$FRONTMATTER" --summary "$TEST_DIR/trailing.md")
+[[ "$TRAILING" == *'preview text…'* ]] || fail "Summary block indicator with trailing spaces"
+cat >"$TEST_DIR/simple.md" <<'EOF'
+---
+title: Plain
+empty: scalar
+---
+EOF
+OUTPUT=$("$FRONTMATTER" --summary "$TEST_DIR/complex.md" "$TEST_DIR/simple.md")
+HEADER=$(printf '%s\n' "$OUTPUT" | sed -n '1p')
+COMPLEX=$(printf '%s\n' "$OUTPUT" | sed -n '2p')
+SIMPLE=$(printf '%s\n' "$OUTPUT" | sed -n '3p')
+[[ "$HEADER" == *tags* && "$HEADER" == *description* && "$HEADER" != *nested* ]] || fail "Summary complex columns: $HEADER"
+COMPLEX=${COMPLEX#"$TEST_DIR/complex.md"}
+SIMPLE=${SIMPLE#"$TEST_DIR/simple.md"}
+[[ "$COMPLEX" == *'"|"'* && "$COMPLEX" == *'…'*'…'*'some text…'* ]] || fail "Summary complex values: $COMPLEX"
+[[ "$COMPLEX" == *'single line'* && "$COMPLEX" != *'single line…'* ]] || fail "Summary single-line block: $COMPLEX"
+[[ "$COMPLEX" == *null* && "$COMPLEX" == *' 0 '* && "$COMPLEX" == *false* && "$COMPLEX" == *'"[one|two]"'* ]] || fail "Summary scalar values: $COMPLEX"
+[[ "$SIMPLE" == *Plain* && "$SIMPLE" == *scalar* && "$SIMPLE" == *' - '* && "$SIMPLE" != *'…'* ]] || fail "Summary missing values: $SIMPLE"
+pass "Summary distinguishes complex, empty, and missing values"
+
 # CRLF delimiters work in extraction, summary and check modes.
 printf '%s\r\n' '---' 'title: CRLF' 'status: ready' '---' '# Heading' >"$TEST_DIR/crlf.md"
 printf '%s\r\n' 'title: CRLF' 'status: ready' >"$TEST_DIR/crlf-expected"
