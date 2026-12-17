@@ -144,4 +144,36 @@ PATH="$TEST_DIR/mock:$PATH" "$FRONTMATTER" "$FIXTURES" >"$TEST_DIR/out" 2>"$TEST
 [[ $STATUS == 2 ]] || fail "Directory traversal failure status"
 pass "Parsing, diagnostics, and full summary paths"
 
+# Check mode has no stdout and distinguishes missing blocks from errors.
+check-status() {
+    local EXPECTED_STATUS=$1 STATUS=0
+    shift
+    "$FRONTMATTER" --check "$@" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+    [[ $STATUS -eq $EXPECTED_STATUS && ! -s "$TEST_DIR/out" ]] || fail "--check status $STATUS, expected $EXPECTED_STATUS: $*"
+}
+check-status 0 "$FIXTURES/valid.md" "$FIXTURES/empty-fm.md"
+[[ ! -s "$TEST_DIR/err" ]] || fail "--check valid inputs should be quiet"
+check-status 1 "$FIXTURES/no-fm.md"
+[[ ! -s "$TEST_DIR/err" ]] || fail "--check missing front-matter should be quiet"
+check-status 2 "$TEST_DIR/broken.md" "$FIXTURES/no-fm.md"
+[[ -s "$TEST_DIR/err" ]] || fail "--check malformed input should report an error"
+check-status 2 "$FIXTURES/no-fm.md" "$TEST_DIR/nonexistent"
+check-status 2 --summary "$FIXTURES/valid.md"
+mkdir "$TEST_DIR/check-empty" "$TEST_DIR/check-mixed"
+check-status 0 "$TEST_DIR/check-empty"
+cp "$FIXTURES/valid.md" "$TEST_DIR/check-mixed/valid.md"
+cp "$FIXTURES/no-fm.md" "$TEST_DIR/check-mixed/missing.md"
+check-status 1 "$TEST_DIR/check-mixed"
+ln -s "$TEST_DIR/check-mixed" "$TEST_DIR/check-link"
+check-status 1 "$TEST_DIR/check-link"
+cp "$TEST_DIR/broken.md" "$TEST_DIR/check-mixed/broken.md"
+check-status 2 "$TEST_DIR/check-mixed"
+OUTPUT=$(find "$FIXTURES" -name valid.md -exec "$FRONTMATTER" --check {} \; -print)
+[[ "$OUTPUT" == "$FIXTURES/valid.md" ]] || fail "--check with find -exec"
+printf '%s\n' '#!/bin/sh' 'printf "%s\\0" "$CHECK_FILE"' 'exit 1' >"$TEST_DIR/mock/find"
+STATUS=0
+CHECK_FILE="$FIXTURES/no-fm.md" PATH="$TEST_DIR/mock:$PATH" "$FRONTMATTER" --check "$FIXTURES" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+[[ $STATUS == 2 && ! -s "$TEST_DIR/out" ]] || fail "--check must propagate traversal failure over missing"
+pass "Check mode statuses and find integration"
+
 echo -e "\n${GREEN}All tests passed!${NC}"

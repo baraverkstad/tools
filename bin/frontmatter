@@ -6,6 +6,7 @@
 #
 # Arguments:
 #   -h, --help     - Show usage information
+#   --check        - Check for complete front-matter without printing it
 #   --summary      - Compact table output (best for directories)
 #   --titles       - Extract title from first heading if missing
 #   <file|dir>...  - The files or directories to process
@@ -19,6 +20,7 @@ set -o pipefail
 # Global variables
 PROGRAM=$0
 SUMMARY=false
+CHECK=false
 TITLES=false
 
 # Color variables (updated by auto-detect later)
@@ -95,7 +97,7 @@ print-marked() {
 
 # Continue processing siblings after errors and propagate traversal failures.
 print-directory() {
-    find "$1" -type f -print0 | (
+    find -H "$1" -type f -print0 | (
         RESULT=0
         while IFS= read -r -d '' F; do
             print-marked "$F" || RESULT=2
@@ -114,6 +116,60 @@ print-recursive() {
         else
             warn "not a file or directory: $ARG"
             RESULT=2
+        fi
+    done
+    return "$RESULT"
+}
+
+# Check each input, with errors taking precedence over missing blocks.
+check-file() {
+    if print-frontmatter "$1" >/dev/null; then
+        return 0
+    elif [[ $? -eq 3 ]]; then
+        return 1
+    else
+        warn "cannot read front-matter: $1"
+        return 2
+    fi
+}
+
+check-directory() {
+    local -a STATUSES
+    if find -H "$1" -type f -print0 | (
+        RESULT=0
+        while IFS= read -r -d '' F; do
+            if check-file "$F"; then
+                :
+            elif [[ $? -eq 1 ]]; then
+                [[ $RESULT -eq 2 ]] || RESULT=1
+            else
+                RESULT=2
+            fi
+        done
+        exit "$RESULT"
+    ); then
+        return 0
+    else
+        STATUSES=("${PIPESTATUS[@]}")
+        [[ ${STATUSES[0]} -eq 0 ]] || return 2
+        return "${STATUSES[1]}"
+    fi
+}
+
+check-inputs() {
+    local ARG STATUS RESULT=0
+    for ARG in "$@"; do
+        STATUS=0
+        if [[ -d "$ARG" ]]; then
+            check-directory "$ARG" || STATUS=$?
+        elif [[ -f "$ARG" ]]; then
+            check-file "$ARG" || STATUS=$?
+        else
+            warn "not a file or directory: $ARG"
+            STATUS=2
+        fi
+        if [[ $STATUS -gt $RESULT ]]; then
+            RESULT=$STATUS
         fi
     done
     return "$RESULT"
@@ -155,6 +211,7 @@ function store() {
 while [[ ${1:-} == -* ]]; do
     case "$1" in
         -h|--help) usage ;;
+        --check) CHECK=true ;;
         --summary) SUMMARY=true ;;
         --titles) TITLES=true ;;
         *) die "unknown option: $1" ;;
@@ -166,6 +223,12 @@ done
 init-colors
 if [[ $# -eq 0 ]] ; then
     usage
+elif $CHECK; then
+    if $SUMMARY || $TITLES; then
+        warn "--check cannot be combined with --summary or --titles"
+        exit 2
+    fi
+    check-inputs "$@"
 elif [[ $# -eq 1 && -f "$1" ]] && ! $SUMMARY; then
     if print-frontmatter "$1"; then
         :
