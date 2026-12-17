@@ -144,6 +144,12 @@ PATH="$TEST_DIR/mock:$PATH" "$FRONTMATTER" "$FIXTURES" >"$TEST_DIR/out" 2>"$TEST
 [[ $STATUS == 2 ]] || fail "Directory traversal failure status"
 pass "Parsing, diagnostics, and full summary paths"
 
+# Literal pipes belong to the path and field values, not table separators.
+printf '%s\n' '---' 'title: Alpha | Beta' 'status: ready' '---' >"$TEST_DIR/pipe | name.md"
+OUTPUT=$("$FRONTMATTER" --summary "$TEST_DIR/pipe | name.md")
+[[ "$OUTPUT" == *"$TEST_DIR/pipe | name.md"* && "$OUTPUT" == *"Alpha | Beta"* && "$OUTPUT" == *"ready"* ]] || fail "Summary must preserve literal pipes: $OUTPUT"
+pass "Summary preserves literal pipes"
+
 # Check mode has no stdout and distinguishes missing blocks from errors.
 check-status() {
     local EXPECTED_STATUS=$1 STATUS=0

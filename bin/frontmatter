@@ -177,7 +177,8 @@ check-inputs() {
 
 # Reshape marked output into an aligned table
 print-summary() {
-    awk '
+    local SEP=$'\034'
+    awk -v sep="$SEP" '
 /^==> / {
     if (file != "") store()
     nfiles++; file = substr($0, 5, length($0) - 8); files[nfiles] = file; delete vals; next
@@ -194,17 +195,17 @@ print-summary() {
 END {
     if (!nfiles) exit
     if (file != "") store()
-    printf "file"; for (i = 1; i <= ncols; i++) printf "|%s", cols[i]; printf "\n"
+    printf "file"; for (i = 1; i <= ncols; i++) printf "%s%s", sep, cols[i]; printf "\n"
     for (f = 1; f <= nfiles; f++) {
         printf "%s", files[f]
-        for (i = 1; i <= ncols; i++) printf "|%s", data[f, cols[i]] ? data[f, cols[i]] : "-"
+        for (i = 1; i <= ncols; i++) printf "%s%s", sep, data[f, cols[i]] ? data[f, cols[i]] : "-"
         printf "\n"
     }
 }
 function store() {
     for (i = 1; i <= ncols; i++)
         data[nfiles, cols[i]] = vals[cols[i]] ? vals[cols[i]] : "-"
-}' | column -t -s '|'
+}' | column -t -s "$SEP"
 }
 
 # Parse options (before positional args)
