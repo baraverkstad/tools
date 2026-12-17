@@ -192,11 +192,53 @@ SIMPLE=${SIMPLE#"$TEST_DIR/simple.md"}
 [[ "$SIMPLE" == *Plain* && "$SIMPLE" == *scalar* && "$SIMPLE" == *' - '* && "$SIMPLE" != *'…'* ]] || fail "Summary missing values: $SIMPLE"
 pass "Summary distinguishes complex, empty, and missing values"
 
+# Field selection preserves complete blocks and follows the requested order.
+OUTPUT=$("$FRONTMATTER" --fields flag,tags,title,missing "$TEST_DIR/complex.md")
+EXPECTED=$(printf '%s\n' 'flag: false' 'tags:' '  # comment' '  - alpha' 'title: "|"')
+[[ "$OUTPUT" == "$EXPECTED" ]] || fail "Selected blocks and order: $OUTPUT"
+OUTPUT=$("$FRONTMATTER" --summary --fields missing,title,tags,title "$TEST_DIR/simple.md" "$TEST_DIR/complex.md")
+HEADER=$(printf '%s\n' "$OUTPUT" | sed -n '1p')
+[[ "$HEADER" == *'missing'*'title'*'tags'* && "$HEADER" != *'title'*'title'* ]] || fail "Selected summary columns: $HEADER"
+SIMPLE=$(printf '%s\n' "$OUTPUT" | sed -n '2p')
+COMPLEX=$(printf '%s\n' "$OUTPUT" | sed -n '3p')
+SIMPLE=${SIMPLE#"$TEST_DIR/simple.md"}
+COMPLEX=${COMPLEX#"$TEST_DIR/complex.md"}
+[[ "$SIMPLE" == *'-'*Plain*'-'* && "$COMPLEX" == *'-'*'"|"'*'…'* ]] || fail "Selected summary values: $OUTPUT"
+printf '%s\n' '---' 'status: active' '-private: value' '# comment' 'next: other' '---' >"$TEST_DIR/hyphen.md"
+OUTPUT=$("$FRONTMATTER" --fields status,-private "$TEST_DIR/hyphen.md")
+EXPECTED=$(printf '%s\n' 'status: active' '-private: value')
+[[ "$OUTPUT" == "$EXPECTED" ]] || fail "Hyphenated field boundary: $OUTPUT"
+OUTPUT=$("$FRONTMATTER" --fields -private "$TEST_DIR/hyphen.md")
+[[ "$OUTPUT" == '-private: value' ]] || fail "Select hyphenated field: $OUTPUT"
+printf '%s\n' '---' 'tags:' '- alpha' '# separator' '- beta' 'status: ready' '---' >"$TEST_DIR/list-comment.md"
+OUTPUT=$("$FRONTMATTER" --fields tags "$TEST_DIR/list-comment.md")
+EXPECTED=$(printf '%s\n' 'tags:' '- alpha' '- beta')
+[[ "$OUTPUT" == "$EXPECTED" ]] || fail "List items separated by comment: $OUTPUT"
+OUTPUT=$("$FRONTMATTER" --fields title --titles "$TEST_DIR/title.md")
+[[ "$OUTPUT" == 'title: Inferred title' ]] || fail "Selected inferred title"
+OUTPUT=$("$FRONTMATTER" --fields status --titles "$TEST_DIR/title.md")
+[[ -z "$OUTPUT" ]] || fail "Unselected inferred title"
+for LIST in '' ',title' 'title,' 'title,,status'; do
+    STATUS=0
+    "$FRONTMATTER" --fields "$LIST" "$FIXTURES/valid.md" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+    [[ $STATUS -ne 0 && ! -s "$TEST_DIR/out" ]] || fail "Invalid fields list: $LIST"
+done
+STATUS=0
+"$FRONTMATTER" --fields --summary "$FIXTURES/valid.md" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+[[ $STATUS -ne 0 && ! -s "$TEST_DIR/out" ]] || fail "Option mistaken for fields list"
+STATUS=0
+"$FRONTMATTER" --check --fields title "$FIXTURES/valid.md" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+[[ $STATUS == 2 && ! -s "$TEST_DIR/out" ]] || fail "Check and fields conflict"
+pass "Field selection and ordering"
+
 # CRLF delimiters work in extraction, summary and check modes.
 printf '%s\r\n' '---' 'title: CRLF' 'status: ready' '---' '# Heading' >"$TEST_DIR/crlf.md"
 printf '%s\r\n' 'title: CRLF' 'status: ready' >"$TEST_DIR/crlf-expected"
 "$FRONTMATTER" "$TEST_DIR/crlf.md" >"$TEST_DIR/out" || fail "CRLF extraction status"
 cmp -s "$TEST_DIR/crlf-expected" "$TEST_DIR/out" || fail "CRLF extraction must preserve line endings"
+printf '%s\r\n' 'status: ready' 'title: CRLF' >"$TEST_DIR/crlf-expected"
+"$FRONTMATTER" --fields status,title "$TEST_DIR/crlf.md" >"$TEST_DIR/out" || fail "CRLF field selection"
+cmp -s "$TEST_DIR/crlf-expected" "$TEST_DIR/out" || fail "CRLF selected field order"
 OUTPUT=$("$FRONTMATTER" --summary "$TEST_DIR/crlf.md")
 [[ "$OUTPUT" == *CRLF* && "$OUTPUT" == *ready* && "$OUTPUT" != *$'\r'* ]] || fail "CRLF summary"
 "$FRONTMATTER" --check "$TEST_DIR/crlf.md" || fail "CRLF check"

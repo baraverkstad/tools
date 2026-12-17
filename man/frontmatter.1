@@ -20,13 +20,22 @@ retains its original line endings.
 .B \-h, \-\-help
 Show usage information and exit.
 .TP
+.BI \-\-fields " list"
+Select comma-separated top-level fields in the given order. Regular output
+preserves each selected field block and omits missing fields. Summary output
+includes requested columns even when no file contains the field. Duplicate
+names are shown once. Combine with
+.B \-\-titles
+to include an inferred title when selected.
+.TP
 .B \-\-strip
 Print each document without its front-matter, preserving its body. Explicit
 files without front-matter are printed unchanged. Directory searches include
 only files with complete front-matter. Multiple files and directory results
 are identified by file markers. Cannot be combined with
 .BR \-\-check ,
-.B \-\-summary
+.BR \-\-summary ,
+.BR \-\-fields
 or
 .BR \-\-titles .
 .TP
@@ -34,7 +43,8 @@ or
 Check that every input file has a complete front-matter block without
 printing it. Directories are searched recursively; an empty directory succeeds.
 Cannot be combined with
-.B \-\-summary
+.BR \-\-summary ,
+.BR \-\-fields
 or
 .BR \-\-titles .
 .TP
