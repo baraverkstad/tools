@@ -32,8 +32,8 @@ field from the first
 heading when none is present in the front-matter.
 .TP
 .I file
-Print the front-matter block from the given file, or warn if none
-is found.
+Print the front-matter block from the given file. A file without
+front-matter produces no output.
 .TP
 .I directory
 Search recursively for files with front-matter blocks. Each match
@@ -41,8 +41,9 @@ is printed with a
 .B ==> file ==>
 header.
 .SH EXIT STATUS
-Returns zero when front-matter is found. Returns non-zero when no
-front-matter exists in the input, or when an error occurs.
+Returns zero when inputs are processed successfully, including files without
+front-matter and empty front-matter blocks. Returns 2 for an unterminated
+block, an unreadable file, or an invalid path. Other files are still processed.
 .SH EXAMPLES
 .TP
 .B frontmatter post.md

@@ -64,48 +64,59 @@ init-colors() {
     fi
 }
 
-# Find files and filter those with front-matter
-find-files() {
-    find "$1" -type f 2>/dev/null | while read -r f ; do
-        head -n 1 "$f" 2>/dev/null | grep -aq '^---$' && echo "$f"
-    done
-}
-
-# Extract and print front-matter, return non-zero if not found
+# Return 3 for missing front matter and 2 for an incomplete block.
 print-frontmatter() {
-    [[ -r "$1" ]] || die "cannot read file: $1"
-    awk -v titles=$TITLES '
-/^---$/       { n++; if (n == 1) next; if (n == 2) { n = 3; next } }
-n == 1        { print; if (/^title:[ \t]/) has_title = 1; next }
-n == 3 && /^#/ && heading == "" { heading = $0; gsub(/^#+[ \t]+/, "", heading) }
+    [[ -r "$1" ]] || return 2
+    awk -v titles="$TITLES" '
+NR == 1 { if ($0 != "---") exit 3; state = 1; next }
+state == 1 && /^---$/ { state = 2; next }
+state == 1 { lines[++count] = $0; if (/^title:[ \t]/) has_title = 1; next }
+state == 2 && /^#/ && heading == "" { heading = $0; gsub(/^#+[ \t]+/, "", heading) }
 END {
-    if (n < 2) exit 1
-    if (has_title) exit
-    if (titles == "true" && heading) print "title: " heading
+    if (NR == 0) exit 3
+    if (state == 0) exit 3
+    if (state == 1) exit 2
+    for (i = 1; i <= count; i++) print lines[i]
+    if (!has_title && titles == "true" && heading) print "title: " heading
 }' "$1"
 }
 
-# Loop over args and print front-matter with file markers
+# Print a file only after its complete block has been verified.
+print-marked() {
+    local OUTPUT
+    if OUTPUT=$(print-frontmatter "$1" && printf '\001'); then
+        OUTPUT=${OUTPUT%$'\001'}
+        printf '==> %s <==\n%s\n' "$1" "$OUTPUT"
+    elif [[ $? -ne 3 ]]; then
+        warn "cannot read front-matter: $1"
+        return 2
+    fi
+}
+
+# Continue processing siblings after errors and propagate traversal failures.
+print-directory() {
+    find "$1" -type f -print0 | (
+        RESULT=0
+        while IFS= read -r -d '' F; do
+            print-marked "$F" || RESULT=2
+        done
+        exit "$RESULT"
+    )
+}
+
 print-recursive() {
-    local arg found
-    for arg in "$@"; do
-        if [[ -d "$arg" ]]; then
-            found=false
-            while IFS= read -r f; do
-                echo "==> $f <=="
-                print-frontmatter "$f"
-                echo
-                found=true
-            done < <(find-files "$arg")
-            $found || warn "no front-matter files found in: $arg"
-        elif [[ -f "$arg" ]]; then
-            echo "==> $arg <=="
-            print-frontmatter "$arg" || warn "no front-matter found in: $arg"
-            echo
+    local ARG RESULT=0
+    for ARG in "$@"; do
+        if [[ -d "$ARG" ]]; then
+            print-directory "$ARG" || RESULT=2
+        elif [[ -f "$ARG" ]]; then
+            print-marked "$ARG" || RESULT=2
         else
-            warn "not a file or directory: $arg"
+            warn "not a file or directory: $ARG"
+            RESULT=2
         fi
     done
+    return "$RESULT"
 }
 
 # Reshape marked output into an aligned table
@@ -113,7 +124,7 @@ print-summary() {
     awk '
 /^==> / {
     if (file != "") store()
-    nfiles++; file = $2; files[nfiles] = file; delete vals; next
+    nfiles++; file = substr($0, 5, length($0) - 8); files[nfiles] = file; delete vals; next
 }
 {
     idx = index($0, ": ")
@@ -125,6 +136,7 @@ print-summary() {
     }
 }
 END {
+    if (!nfiles) exit
     if (file != "") store()
     printf "file"; for (i = 1; i <= ncols; i++) printf "|%s", cols[i]; printf "\n"
     for (f = 1; f <= nfiles; f++) {
@@ -155,7 +167,12 @@ init-colors
 if [[ $# -eq 0 ]] ; then
     usage
 elif [[ $# -eq 1 && -f "$1" ]] && ! $SUMMARY; then
-    print-frontmatter "$1" || warn "no front-matter found in: $1"
+    if print-frontmatter "$1"; then
+        :
+    elif [[ $? -ne 3 ]]; then
+        warn "cannot read front-matter: $1"
+        exit 2
+    fi
 elif $SUMMARY; then
     print-recursive "$@" | print-summary
 else
