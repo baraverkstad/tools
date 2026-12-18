@@ -69,6 +69,7 @@ frontmatter [options] <file|dir>...
 | `--check`               | Check for complete front-matter without printing it          |
 | `--strip`               | Print documents without front-matter                         |
 | `--fields title,status` | Select and order fields                                      |
+| `--get title`           | Print one field value as raw YAML                            |
 | `--summary`             | Compact table output                                         |
 | `--titles`              | Infer a missing title from the first line beginning with `#` |
 

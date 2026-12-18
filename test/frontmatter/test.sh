@@ -360,4 +360,38 @@ OUTPUT=$(cd "$TEST_DIR" && "$FRONTMATTER" --summary -- -docs)
 [[ "$OUTPUT" == *'Valid File'* ]] || fail "Dash-prefixed directory"
 pass "Explicit standard input"
 
+# Get returns raw field values and preserves block content.
+OUTPUT=$("$FRONTMATTER" --get title "$TEST_DIR/complex.md")
+[[ "$OUTPUT" == '"|"' ]] || fail "Get quoted value"
+OUTPUT=$("$FRONTMATTER" --get tags "$TEST_DIR/complex.md")
+EXPECTED=$(printf '%s\n' '  # comment' '  - alpha')
+[[ "$OUTPUT" == "$EXPECTED" ]] || fail "Get block list: $OUTPUT"
+OUTPUT=$("$FRONTMATTER" --get description "$TEST_DIR/complex.md")
+EXPECTED=$(printf '%s\n' '>-' '  some text' '  another line')
+[[ "$OUTPUT" == "$EXPECTED" ]] || fail "Get multiline value: $OUTPUT"
+OUTPUT=$("$FRONTMATTER" --get missing "$TEST_DIR/complex.md")
+[[ -z "$OUTPUT" ]] || fail "Get missing field"
+OUTPUT=$("$FRONTMATTER" --get title --titles "$TEST_DIR/title.md")
+[[ "$OUTPUT" == 'Inferred title' ]] || fail "Get inferred title"
+OUTPUT=$("$FRONTMATTER" --get title "$TEST_DIR/simple.md" "$TEST_DIR/complex.md")
+[[ "$OUTPUT" == *'simple.md'*Plain*'complex.md'*'"|"'* ]] || fail "Get multiple files"
+OUTPUT=$("$FRONTMATTER" --get title - <"$FIXTURES/valid.md")
+[[ "$OUTPUT" == 'Valid File' ]] || fail "Get standard input"
+printf '%s\n' '---' 'status: active' '' 'body: |' '  line' '' 'title: Next' 'empty:' '' '' '---' >"$TEST_DIR/get-separators.md"
+printf 'active\n' >"$TEST_DIR/get-expected"
+"$FRONTMATTER" --get status "$TEST_DIR/get-separators.md" >"$TEST_DIR/out" || fail "Get scalar status"
+cmp -s "$TEST_DIR/get-expected" "$TEST_DIR/out" || fail "Get scalar separator"
+printf '|\n  line\n\n' >"$TEST_DIR/get-expected"
+"$FRONTMATTER" --get body "$TEST_DIR/get-separators.md" >"$TEST_DIR/out" || fail "Get block status"
+cmp -s "$TEST_DIR/get-expected" "$TEST_DIR/out" || fail "Get block trailing blank line"
+printf '\n' >"$TEST_DIR/get-expected"
+"$FRONTMATTER" --get empty "$TEST_DIR/get-separators.md" >"$TEST_DIR/out" || fail "Get empty status"
+cmp -s "$TEST_DIR/get-expected" "$TEST_DIR/out" || fail "Get empty value"
+OUTPUT=$("$FRONTMATTER" --get title "$TEST_DIR/strip-empty.md" "$TEST_DIR/simple.md")
+[[ "$OUTPUT" == *'simple.md'*Plain* && "$OUTPUT" != *'strip-empty.md'* ]] || fail "Get missing field marker"
+STATUS=0
+"$FRONTMATTER" --get title --summary "$FIXTURES/valid.md" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+[[ $STATUS == 2 && ! -s "$TEST_DIR/out" ]] || fail "Get conflicting options"
+pass "Get raw field values"
+
 echo -e "\n${GREEN}All tests passed!${NC}"

@@ -30,6 +30,15 @@ Show usage information.
 Select comma-separated top-level fields in the given order. Duplicate names
 are ignored. Missing fields are omitted except in summaries.
 .TP
+.BI \-\-get " field"
+Print the raw YAML value of a top-level field, including any continuation
+lines. Missing fields produce no output. Can be combined with
+.BR \-\-titles ,
+but not with
+.BR \-\-fields
+or
+.BR \-\-summary .
+.TP
 .B \-\-strip
 Print the document body unchanged. Explicit files without front-matter pass
 through unchanged. Directory searches include only files with front-matter.

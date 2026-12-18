@@ -9,6 +9,7 @@
 #   --check        - Check for complete front-matter without printing it
 #   --strip        - Print documents without front-matter
 #   --fields LIST  - Select and order comma-separated fields
+#   --get FIELD    - Print a single field value
 #   --summary      - Compact table output (best for directories)
 #   --titles       - Extract title from first heading if missing
 #   <file|dir>...  - Files or directories to process (or - for stdin)
@@ -25,6 +26,7 @@ SUMMARY=false
 CHECK=false
 STRIP=false
 FIELDS=""
+GET=""
 STDIN_FILE=""
 TITLES=false
 
@@ -78,7 +80,8 @@ print-frontmatter() {
     [[ -r "$FILE" ]] || return 2
     local SELECTED=$FIELDS
     if $SUMMARY; then SELECTED=""; fi
-    awk -v titles="$TITLES" -v strip="${2:-false}" -v fields="$SELECTED" '
+    if [[ -n "$GET" ]]; then SELECTED=$GET; fi
+    awk -v titles="$TITLES" -v strip="${2:-false}" -v fields="$SELECTED" -v get="$GET" '
 BEGIN { if (fields != "") nfields = split(fields, requested, ",") }
 { line = $0; sub(/\r$/, "", line) }
 NR == 1 { if (line != "---") exit 3; ending = ($0 ~ /\r$/ ? "\r" : ""); state = 1; next }
@@ -100,6 +103,24 @@ END {
             (idx == length(text) || substr(text, idx + 1, 1) ~ /[ \t]/))
             key = substr(text, 1, idx - 1)
         if (key != "") blocks[key] = blocks[key] raw "\n"
+    }
+    if (get != "") {
+        if (!(get in blocks)) exit 3
+        value = blocks[get]
+        value = substr(value, index(value, ":") + 1)
+        sub(/^[ \t]*/, "", value)
+        if (value ~ /^\r?\n([ \t]*\r?\n)*$/)
+            value = value ~ /^\r\n/ ? "\r\n" : "\n"
+        else if (value ~ /^\r?\n./) sub(/^\r?\n/, "", value)
+        else if (value !~ /^[>|][+0-9-]*([ \t]+(#.*)?)?\r?\n/ &&
+                 value ~ /(\r?\n)([ \t]*\r?\n)+$/) {
+            first = value; sub(/\n.*/, "", first)
+            last_ending = first ~ /\r$/ ? "\r\n" : "\n"
+            sub(/(\r?\n)([ \t]*\r?\n)+$/, "", value)
+            value = value last_ending
+        }
+        printf "%s", value
+        exit
     }
     for (i = 1; i <= nfields; i++) {
         key = requested[i]
@@ -326,6 +347,10 @@ while [[ ${1:-} == -* ]]; do
             [[ $# -ge 2 && "$2" != '-' && "$2" != --* && "$2" =~ ^[^,[:space:]]+(,[^,[:space:]]+)*$ ]] || die "--fields requires a comma-separated field list"
             FIELDS=$2
             shift ;;
+        --get)
+            [[ $# -ge 2 && "$2" != '-' && "$2" != --* && "$2" =~ ^[^,[:space:]]+$ ]] || die "--get requires a field name"
+            GET=$2
+            shift ;;
         --summary) SUMMARY=true ;;
         --titles) TITLES=true ;;
         -) break ;;
@@ -341,15 +366,19 @@ if [[ $# -eq 0 ]] ; then
     usage
 fi
 if $STRIP; then
-    if $CHECK || $SUMMARY || $TITLES || [[ -n "$FIELDS" ]]; then
-        warn "--strip cannot be combined with --check, --summary, --titles or --fields"
+    if $CHECK || $SUMMARY || $TITLES || [[ -n "$FIELDS$GET" ]]; then
+        warn "--strip cannot be combined with other options"
         exit 2
     fi
 elif $CHECK; then
-    if $SUMMARY || $TITLES || [[ -n "$FIELDS" ]]; then
-        warn "--check cannot be combined with --summary, --titles or --fields"
+    if $SUMMARY || $TITLES || [[ -n "$FIELDS$GET" ]]; then
+        warn "--check cannot be combined with other options"
         exit 2
     fi
+fi
+if [[ -n "$GET" ]] && { $SUMMARY || [[ -n "$FIELDS" ]]; }; then
+    warn "--get cannot be combined with --summary or --fields"
+    exit 2
 fi
 
 STDIN_COUNT=0
