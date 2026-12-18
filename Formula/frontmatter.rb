@@ -1,8 +1,8 @@
 class Frontmatter < Formula
   desc "Print YAML front-matter from files"
   homepage "https://github.com/baraverkstad/tools"
-  url "https://github.com/baraverkstad/tools/archive/refs/tags/v1.2.tar.gz"
-  sha256 "9acd0c0558ecaf1521de551dc0eda90e6632d75949c7ba2337b226b41f5e6000"
+  url "https://github.com/baraverkstad/tools/archive/refs/tags/v1.4.tar.gz"
+  sha256 "e1ae7e508cb762269e0ca158a70c537b256de6cf63ec95c7805e388659c49ea9"
   license "MIT"
 
   def install
