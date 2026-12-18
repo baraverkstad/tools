@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.4 - 2026-12-18
 
 - Added `frontmatter --check` to test for complete front matter
 - Added `frontmatter --strip` to print documents without their front matter
@@ -11,14 +11,16 @@
 - Added support for CRLF line endings in `frontmatter`
 - Changed how `frontmatter --summary` shows empty, missing and nested values
 - Changed `frontmatter` to stop parsing once it has the requested metadata
-- Changed `frontmatter` to silently skip files without front matter
-- Changed `frontmatter` to exit with status 2 on read errors or unclosed blocks
+- Changed `frontmatter` to silently skip files without front matter by default
+- Changed `frontmatter --summary` to omit rows for files without front matter
+- Changed `frontmatter` to exit 2 on bad paths, read errors or unclosed blocks
 - Fixed `frontmatter` printing incomplete blocks
 - Fixed `frontmatter` mistaking Markdown horizontal rules for front matter
 - Fixed `frontmatter` skipping directories passed as symbolic links
 - Fixed `frontmatter` misreading filenames such as `topic=example.md`
 - Fixed `frontmatter --summary` splitting paths with spaces or fields with pipes
 - Fixed `frontmatter --summary` printing a header when no files match
+- [Changes](https://github.com/baraverkstad/tools/compare/v1.3...v1.4)
 
 ## v1.3 - 2026-06-11
 
