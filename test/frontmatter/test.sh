@@ -314,4 +314,50 @@ CHECK_FILE="$FIXTURES/no-fm.md" PATH="$TEST_DIR/mock:$PATH" "$FRONTMATTER" --che
 [[ $STATUS == 2 && ! -s "$TEST_DIR/out" ]] || fail "--check must propagate traversal failure over missing"
 pass "Check mode statuses and find integration"
 
+# Explicit standard input behaves like a file in each output mode.
+OUTPUT=$("$FRONTMATTER" - <"$FIXTURES/valid.md")
+EXPECTED=$(printf '%s\n' 'title: Valid File' 'author: Test')
+[[ "$OUTPUT" == "$EXPECTED" ]] || fail "Extract standard input"
+OUTPUT=$("$FRONTMATTER" --fields author - <"$FIXTURES/valid.md")
+[[ "$OUTPUT" == 'author: Test' ]] || fail "Fields from standard input"
+OUTPUT=$("$FRONTMATTER" --summary --fields title - <"$FIXTURES/valid.md")
+[[ "$OUTPUT" == *'Valid File'* ]] || fail "Summary from standard input"
+OUTPUT=$("$FRONTMATTER" --titles - <"$TEST_DIR/title.md")
+[[ "$OUTPUT" == 'title: Inferred title' ]] || fail "Title from standard input"
+OUTPUT=$("$FRONTMATTER" "$FIXTURES/valid.txt" - <"$FIXTURES/valid.md")
+[[ "$OUTPUT" == *"$FIXTURES/valid.txt"*'==> - <=='*'title: Valid File'* ]] || fail "Mixed standard input markers"
+"$FRONTMATTER" --strip - <"$TEST_DIR/strip.md" >"$TEST_DIR/out" || fail "Strip standard input"
+cmp -s "$TEST_DIR/strip-expected" "$TEST_DIR/out" || fail "Strip standard input bytes"
+"$FRONTMATTER" --check - <"$FIXTURES/valid.md" || fail "Check standard input"
+STATUS=0
+"$FRONTMATTER" --check - <"$FIXTURES/no-fm.md" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+[[ $STATUS == 1 && ! -s "$TEST_DIR/out" && ! -s "$TEST_DIR/err" ]] || fail "Check missing standard input"
+STATUS=0
+"$FRONTMATTER" - <"$TEST_DIR/broken.md" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+[[ $STATUS == 2 && ! -s "$TEST_DIR/out" && $(cat "$TEST_DIR/err") == *'front-matter: -'* ]] || fail "Malformed standard input diagnostic"
+STATUS=0
+"$FRONTMATTER" - - <"$FIXTURES/valid.md" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+[[ $STATUS == 2 && ! -s "$TEST_DIR/out" ]] || fail "Duplicate standard input"
+STATUS=0
+"$FRONTMATTER" --fields - <"$FIXTURES/valid.md" >"$TEST_DIR/out" 2>"$TEST_DIR/err" || STATUS=$?
+[[ $STATUS -ne 0 && ! -s "$TEST_DIR/out" ]] || fail "Fields missing list before standard input"
+mkdir "$TEST_DIR/spool-dir"
+cp "$FIXTURES/valid.md" "$TEST_DIR/spool-dir/document.md"
+OUTPUT=$(TMPDIR="$TEST_DIR/spool-dir" "$FRONTMATTER" --summary - "$TEST_DIR/spool-dir" <"$FIXTURES/valid.md")
+[[ $(printf '%s\n' "$OUTPUT" | wc -l | tr -d ' ') == 3 ]] || fail "Temporary input appeared in directory results"
+[[ $(find "$TEST_DIR/spool-dir" -type f | wc -l | tr -d ' ') == 1 ]] || fail "Temporary input not cleaned up"
+mkdir "$TEST_DIR/-" "$TEST_DIR/-docs"
+cp "$FIXTURES/valid.md" "$TEST_DIR/-docs/document.md"
+OUTPUT=$(cd "$TEST_DIR" && "$FRONTMATTER" --summary - <"$FIXTURES/valid.md")
+[[ "$OUTPUT" == *'Valid File'* ]] || fail "Standard input with directory named dash"
+(cd "$TEST_DIR" && "$FRONTMATTER" --check - <"$FIXTURES/valid.md") || fail "Check standard input with directory named dash"
+(cd "$TEST_DIR" && "$FRONTMATTER" --strip - <"$TEST_DIR/strip.md" >out) || fail "Strip standard input with directory named dash"
+cmp -s "$TEST_DIR/strip-expected" "$TEST_DIR/out" || fail "Strip bytes with directory named dash"
+printf 'literal content without newline' >"$TEST_DIR/-n"
+(cd "$TEST_DIR" && "$FRONTMATTER" --strip -- -n </dev/null >out) || fail "Strip dash-prefixed file"
+cmp -s "$TEST_DIR/-n" "$TEST_DIR/out" || fail "Strip dash-prefixed file bytes"
+OUTPUT=$(cd "$TEST_DIR" && "$FRONTMATTER" --summary -- -docs)
+[[ "$OUTPUT" == *'Valid File'* ]] || fail "Dash-prefixed directory"
+pass "Explicit standard input"
+
 echo -e "\n${GREEN}All tests passed!${NC}"

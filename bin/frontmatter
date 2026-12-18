@@ -11,7 +11,7 @@
 #   --fields LIST  - Select and order comma-separated fields
 #   --summary      - Compact table output (best for directories)
 #   --titles       - Extract title from first heading if missing
-#   <file|dir>...  - The files or directories to process
+#   <file|dir>...  - Files or directories to process (or - for stdin)
 
 # Set caution flags
 set -o nounset
@@ -25,6 +25,7 @@ SUMMARY=false
 CHECK=false
 STRIP=false
 FIELDS=""
+STDIN_FILE=""
 TITLES=false
 
 # Color variables (updated by auto-detect later)
@@ -72,7 +73,9 @@ init-colors() {
 
 # Return 3 for missing front matter and 2 for an incomplete block.
 print-frontmatter() {
-    [[ -r "$1" ]] || return 2
+    local FILE=$1
+    if [[ $FILE == '-' ]]; then FILE=$STDIN_FILE; fi
+    [[ -r "$FILE" ]] || return 2
     local SELECTED=$FIELDS
     if $SUMMARY; then SELECTED=""; fi
     awk -v titles="$TITLES" -v strip="${2:-false}" -v fields="$SELECTED" '
@@ -103,7 +106,7 @@ END {
         if (!(key in printed) && (key in blocks)) printf "%s", blocks[key]
         printed[key] = 1
     }
-}' < "$1"
+}' < "$FILE"
 }
 
 # Print a file only after its complete block has been verified.
@@ -120,9 +123,12 @@ print-marked() {
 
 # Continue processing siblings after errors and propagate traversal failures.
 print-directory() {
-    find -H "$1" -type f -print0 | (
+    local ROOT=$1
+    if [[ $ROOT == -* ]]; then ROOT="./$ROOT"; fi
+    find -H "$ROOT" -type f -print0 | (
         RESULT=0
         while IFS= read -r -d '' F; do
+            if [[ -n "$STDIN_FILE" && "$F" -ef "$STDIN_FILE" ]]; then continue; fi
             print-marked "$F" || RESULT=2
         done
         exit "$RESULT"
@@ -132,9 +138,9 @@ print-directory() {
 print-recursive() {
     local ARG RESULT=0
     for ARG in "$@"; do
-        if [[ -d "$ARG" ]]; then
+        if [[ "$ARG" != '-' && -d "$ARG" ]]; then
             print-directory "$ARG" || RESULT=2
-        elif [[ -f "$ARG" ]]; then
+        elif [[ "$ARG" == '-' || -f "$ARG" ]]; then
             print-marked "$ARG" || RESULT=2
         else
             warn "not a file or directory: $ARG"
@@ -157,10 +163,13 @@ check-file() {
 }
 
 check-directory() {
+    local ROOT=$1
     local -a STATUSES
-    if find -H "$1" -type f -print0 | (
+    if [[ $ROOT == -* ]]; then ROOT="./$ROOT"; fi
+    if find -H "$ROOT" -type f -print0 | (
         RESULT=0
         while IFS= read -r -d '' F; do
+            if [[ -n "$STDIN_FILE" && "$F" -ef "$STDIN_FILE" ]]; then continue; fi
             if check-file "$F"; then
                 :
             elif [[ $? -eq 1 ]]; then
@@ -183,9 +192,9 @@ check-inputs() {
     local ARG STATUS RESULT=0
     for ARG in "$@"; do
         STATUS=0
-        if [[ -d "$ARG" ]]; then
+        if [[ "$ARG" != '-' && -d "$ARG" ]]; then
             check-directory "$ARG" || STATUS=$?
-        elif [[ -f "$ARG" ]]; then
+        elif [[ "$ARG" == '-' || -f "$ARG" ]]; then
             check-file "$ARG" || STATUS=$?
         else
             warn "not a file or directory: $ARG"
@@ -200,16 +209,17 @@ check-inputs() {
 
 # Locate the closing delimiter before printing any part of the document.
 strip-file() {
-    local BODY_LINE
-    [[ -r "$1" ]] || { warn "cannot read: $1"; return 2; }
+    local BODY_LINE FILE=$1
+    if [[ $FILE == '-' ]]; then FILE=$STDIN_FILE; fi
+    [[ -r "$FILE" ]] || { warn "cannot read: $1"; return 2; }
     if BODY_LINE=$(print-frontmatter "$1" true); then
         if [[ ${2:-false} == true ]]; then printf '==> %s <==\n' "$1"; fi
-        tail -n "+$BODY_LINE" "$1" || return 2
+        tail -n "+$BODY_LINE" < "$FILE" || return 2
         if [[ ${2:-false} == true ]]; then printf '\n'; fi
     elif [[ $? -eq 3 ]]; then
         [[ ${3:-false} == true ]] && return 0
         if [[ ${2:-false} == true ]]; then printf '==> %s <==\n' "$1"; fi
-        cat "$1" || return 2
+        cat < "$FILE" || return 2
         if [[ ${2:-false} == true ]]; then printf '\n'; fi
     else
         warn "cannot read front-matter: $1"
@@ -218,17 +228,20 @@ strip-file() {
 }
 
 strip-inputs() {
-    local ARG F RESULT=0
+    local ARG F ROOT RESULT=0
     for ARG in "$@"; do
-        if [[ -d "$ARG" ]]; then
-            find -H "$ARG" -type f -print0 | (
+        if [[ "$ARG" != '-' && -d "$ARG" ]]; then
+            ROOT=$ARG
+            if [[ $ROOT == -* ]]; then ROOT="./$ROOT"; fi
+            find -H "$ROOT" -type f -print0 | (
                 RESULT=0
                 while IFS= read -r -d '' F; do
+                    if [[ -n "$STDIN_FILE" && "$F" -ef "$STDIN_FILE" ]]; then continue; fi
                     strip-file "$F" true true || RESULT=2
                 done
                 exit "$RESULT"
             ) || RESULT=2
-        elif [[ -f "$ARG" ]]; then
+        elif [[ "$ARG" == '-' || -f "$ARG" ]]; then
             if [[ $# -gt 1 ]]; then
                 strip-file "$ARG" true || RESULT=2
             else
@@ -310,11 +323,13 @@ while [[ ${1:-} == -* ]]; do
         --check) CHECK=true ;;
         --strip) STRIP=true ;;
         --fields)
-            [[ $# -ge 2 && "$2" != --* && "$2" =~ ^[^,[:space:]]+(,[^,[:space:]]+)*$ ]] || die "--fields requires a comma-separated field list"
+            [[ $# -ge 2 && "$2" != '-' && "$2" != --* && "$2" =~ ^[^,[:space:]]+(,[^,[:space:]]+)*$ ]] || die "--fields requires a comma-separated field list"
             FIELDS=$2
             shift ;;
         --summary) SUMMARY=true ;;
         --titles) TITLES=true ;;
+        -) break ;;
+        --) shift; break ;;
         *) die "unknown option: $1" ;;
     esac
     shift
@@ -324,19 +339,41 @@ done
 init-colors
 if [[ $# -eq 0 ]] ; then
     usage
-elif $STRIP; then
+fi
+if $STRIP; then
     if $CHECK || $SUMMARY || $TITLES || [[ -n "$FIELDS" ]]; then
         warn "--strip cannot be combined with --check, --summary, --titles or --fields"
         exit 2
     fi
-    strip-inputs "$@"
 elif $CHECK; then
     if $SUMMARY || $TITLES || [[ -n "$FIELDS" ]]; then
         warn "--check cannot be combined with --summary, --titles or --fields"
         exit 2
     fi
+fi
+
+STDIN_COUNT=0
+for ARG in "$@"; do
+    if [[ "$ARG" == '-' ]]; then ((STDIN_COUNT+=1)); fi
+done
+if [[ $STDIN_COUNT -gt 1 ]]; then
+    warn "standard input can only be specified once"
+    exit 2
+elif [[ $STDIN_COUNT -eq 1 ]]; then
+    STDIN_FILE=$(mktemp) || { warn "cannot create temporary file"; exit 2; }
+    trap 'rm -f "$STDIN_FILE"' EXIT
+    trap 'exit 2' HUP INT TERM
+    if ! cat >"$STDIN_FILE"; then
+        warn "cannot read standard input"
+        exit 2
+    fi
+fi
+
+if $STRIP; then
+    strip-inputs "$@"
+elif $CHECK; then
     check-inputs "$@"
-elif [[ $# -eq 1 && -f "$1" ]] && ! $SUMMARY; then
+elif [[ $# -eq 1 && ( "$1" == '-' || -f "$1" ) ]] && ! $SUMMARY; then
     if print-frontmatter "$1"; then
         :
     elif [[ $? -ne 3 ]]; then

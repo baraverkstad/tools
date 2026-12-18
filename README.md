@@ -2,7 +2,6 @@
 
 A small collection of command-line tools and utilities.
 
-
 ## git-uptodate
 
 Prints branch, stash, and working tree status for one or more repositories.
@@ -53,11 +52,10 @@ export PATH="$HOME/.local/bin:$PATH"
 export MANPATH="$HOME/.local/share/man:$MANPATH"
 ```
 
-
 ## frontmatter
 
-Prints the YAML front-matter block from one or more files
-or directories.
+Prints the YAML front-matter block from files or recursively searched
+directories. Use `-` once to read standard input.
 
 ```bash
 frontmatter [options] <file|dir>...
@@ -65,11 +63,19 @@ frontmatter [options] <file|dir>...
 
 ### Options
 
-| Flag | Description |
-|---|---|
-| `-h` | Show usage information |
-| `--summary` | Compact table output |
-| `--titles` | Infer title from first heading if missing |
+| Flag                    | Description                                                  |
+| ----------------------- | ------------------------------------------------------------ |
+| `-h`, `--help`          | Show usage information                                       |
+| `--check`               | Check for complete front-matter without printing it          |
+| `--strip`               | Print documents without front-matter                         |
+| `--fields title,status` | Select and order fields                                      |
+| `--summary`             | Compact table output                                         |
+| `--titles`              | Infer a missing title from the first line beginning with `#` |
+
+`--check` and `--strip` cannot be combined with other options. For `--check`,
+exit status 0 means every input has a complete block, 1 means a block is
+missing, and 2 means an error occurred. Without `--check`, files without
+front-matter are skipped; `--strip` passes explicitly named files through.
 
 ### Example output
 
@@ -95,10 +101,20 @@ Directory with `--summary --titles`:
 
 <pre>
 $ frontmatter --summary --titles src/
-file           drafted     status    title
-index.md       2026-05-31  active    My Notes
-outliner.md    2026-04-19  active    Outliner
+file             drafted     status    title
+src/index.md     2026-05-31  active    My Notes
+src/outliner.md  2026-04-19  active    Outliner
 </pre>
+
+Select fields, remove front-matter, or check a stream:
+
+```bash
+frontmatter --summary --titles --fields title,status src/
+frontmatter --strip post.md
+cat post.md | frontmatter --check -
+```
+
+See `man frontmatter` for details and exit statuses.
 
 ### Install via Homebrew
 

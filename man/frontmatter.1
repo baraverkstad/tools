@@ -7,99 +7,73 @@ frontmatter \- print YAML front-matter from files
 .RI < file|dir ...>
 .SH DESCRIPTION
 .B frontmatter
-reads one or more files and prints the YAML front-matter block
-\(em the content between the opening and closing
+prints the YAML front-matter between
 .B \-\-\-
-delimiters at the start of the file. When a directory is given it is
-searched recursively for files whose first line is
-.BR \-\-\- .
-Both LF and CRLF line endings are supported; extracted front-matter
-retains its original line endings.
+delimiters at the start of each file. It searches directories recursively.
+Files without front-matter are silently skipped. LF and CRLF line endings
+are supported and preserved in extracted front-matter.
+.PP
+Multiple files and directory results are preceded by file markers. Use
+.B \-
+once for standard input.
 .SH OPTIONS
+The
+.B \-\-check
+and
+.B \-\-strip
+options cannot be combined with other options.
 .TP
 .B \-h, \-\-help
-Show usage information and exit.
+Show usage information.
 .TP
 .BI \-\-fields " list"
-Select comma-separated top-level fields in the given order. Regular output
-preserves each selected field block and omits missing fields. Summary output
-includes requested columns even when no file contains the field. Duplicate
-names are shown once. Combine with
-.B \-\-titles
-to include an inferred title when selected.
+Select comma-separated top-level fields in the given order. Duplicate names
+are ignored. Missing fields are omitted except in summaries.
 .TP
 .B \-\-strip
-Print each document without its front-matter, preserving its body. Explicit
-files without front-matter are printed unchanged. Directory searches include
-only files with complete front-matter. Multiple files and directory results
-are identified by file markers. Cannot be combined with
-.BR \-\-check ,
-.BR \-\-summary ,
-.BR \-\-fields
-or
-.BR \-\-titles .
+Print the document body unchanged. Explicit files without front-matter pass
+through unchanged. Directory searches include only files with front-matter.
 .TP
 .B \-\-check
-Check that every input file has a complete front-matter block without
-printing it. Directories are searched recursively; an empty directory succeeds.
-Cannot be combined with
-.BR \-\-summary ,
-.BR \-\-fields
-or
-.BR \-\-titles .
+Check that every file contains complete front-matter without printing it.
+Empty directories succeed.
 .TP
 .B \-\-summary
-Format output as an aligned table. Columns are determined
-dynamically from the fields present. Missing fields are shown as
-.BR \- .
-Empty YAML values are shown as
+Show an aligned table of fields. Missing values appear as
+.B \-
+and empty values as
 .BR null .
-Block lists and mappings are shown as
-.BR … .
-Multiline text shows its first nonempty line, followed by
-.B …
-when there are more nonempty lines. One-line values are shown as written. Combine with
-.B \-\-titles
-to include the inferred title column.
+Block lists and mappings appear as an ellipsis. Multiline text shows its
+first nonempty line, with an ellipsis if more follows.
 .TP
 .B \-\-titles
-Infer a
-.B title:
-field from the first
-.B #
-heading when none is present in the front-matter.
-.TP
-.I file
-By default, print the front-matter block from the given file. A file without
-front-matter produces no output.
-.TP
-.I directory
-Search recursively for files with front-matter blocks. Each match
-is printed with a
-.B ==> file ==>
-header.
-.SH EXIT STATUS
-Returns zero when inputs are processed successfully, including files without
-front-matter and empty front-matter blocks. Returns 2 for an unterminated
-block, an unreadable file, or an invalid path. Other files are still processed.
+Infer a missing title from the first line beginning with
+.BR # .
 With
-.BR \-\-check ,
-returns 1 if any file has no front-matter and 2 if an error occurs;
-errors take precedence over missing blocks.
+.BR \-\-fields ,
+include it only when title is selected.
+.SH EXIT STATUS
+.TP
+.B 0
+Success, including files without front-matter and empty blocks.
+.TP
+.B 1
+A file lacks front-matter in
+.B \-\-check
+mode, an option is unknown, or usage information is shown.
+.TP
+.B 2
+An unterminated block, read error, invalid path, conflicting options or
+repeated standard-input arguments.
+.PP
+Processing continues after errors. Errors take precedence over missing blocks.
 .SH EXAMPLES
 .TP
+.B frontmatter \-\-summary \-\-titles \-\-fields title,status notes/
+Show selected fields for a directory.
+.TP
+.B frontmatter \-\-strip prompt.md
+Print a document without its front-matter.
+.TP
 .B find . \-type f \-name '*.md' \-exec frontmatter \-\-check {} \e; \-print
-Print paths to Markdown files with complete front-matter.
-.TP
-.B frontmatter post.md
-Print front-matter from a single file.
-.TP
-.B frontmatter src/
-Recursively print front-matter from all files under
-.IR src/ .
-.TP
-.B frontmatter \-\-titles src/
-Include inferred titles from first headings.
-.TP
-.B frontmatter \-\-summary \-\-titles src/
-Show a compact table with titles and other front-matter fields.
+Find Markdown files with complete front-matter.
