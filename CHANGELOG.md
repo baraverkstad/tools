@@ -5,10 +5,12 @@
 - Added `frontmatter --check` to test for complete front matter
 - Added `frontmatter --strip` to print documents without their front matter
 - Added `frontmatter --fields` to select and order fields in both output modes
+- Added `frontmatter --get` to print the raw YAML value of a top-level field
 - Added standard input support to `frontmatter` using `-`
 - Added multiline text previews to `frontmatter --summary`
 - Added support for CRLF line endings in `frontmatter`
 - Changed how `frontmatter --summary` shows empty, missing and nested values
+- Changed `frontmatter` to stop parsing once it has the requested metadata
 - Changed `frontmatter` to silently skip files without front matter
 - Changed `frontmatter` to exit with status 2 on read errors or unclosed blocks
 - Fixed `frontmatter` printing incomplete blocks

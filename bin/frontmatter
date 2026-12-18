@@ -78,16 +78,28 @@ print-frontmatter() {
     local FILE=$1
     if [[ $FILE == '-' ]]; then FILE=$STDIN_FILE; fi
     [[ -r "$FILE" ]] || return 2
-    local SELECTED=$FIELDS
+    local SELECTED=$FIELDS INFER=$TITLES
+    if [[ -n "$GET" && "$GET" != title ]] ||
+       [[ -n "$FIELDS" && ",$FIELDS," != *,title,* ]]; then
+        INFER=false
+    fi
     if $SUMMARY; then SELECTED=""; fi
     if [[ -n "$GET" ]]; then SELECTED=$GET; fi
-    awk -v titles="$TITLES" -v strip="${2:-false}" -v fields="$SELECTED" -v get="$GET" '
+    awk -v titles="$INFER" -v strip="${2:-false}" -v fields="$SELECTED" -v get="$GET" '
 BEGIN { if (fields != "") nfields = split(fields, requested, ",") }
 { line = $0; sub(/\r$/, "", line) }
 NR == 1 { if (line != "---") exit 3; ending = ($0 ~ /\r$/ ? "\r" : ""); state = 1; next }
-state == 1 && line == "---" { state = 2; if (strip == "true") { print NR + 1; exit }; next }
+state == 1 && line == "---" {
+    state = 2
+    if (strip == "true") { print NR + 1; exit }
+    if (titles != "true" || has_title) exit
+    next
+}
 state == 1 { lines[++count] = $0; if (line ~ /^title:([ \t]|$)/) has_title = 1; next }
-state == 2 && line ~ /^#/ && heading == "" { heading = line; gsub(/^#+[ \t]+/, "", heading) }
+state == 2 && line ~ /^#/ && heading == "" {
+    heading = line; gsub(/^#+[ \t]+/, "", heading)
+    if (heading != "") exit
+}
 END {
     if (NR == 0) exit 3
     if (state == 0) exit 3
